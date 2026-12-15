@@ -32,11 +32,7 @@ public Page<Post> getAllPosts(String status, Pageable pageable) {
         System.out.println("Filtering by status: " + status);
     } else {
         // ✅ Get ALL posts explicitly with sorting
-        posts = postRepository.findAll(PageRequest.of(
-            pageable.getPageNumber(),
-            pageable.getPageSize(),
-            Sort.by(Sort.Direction.DESC, "postDate")
-        ));
+        posts = postRepository.findAll(pageable);
         System.out.println("Getting ALL posts (no filter)");
     }
     
@@ -136,35 +132,71 @@ public Page<Post> getAllPosts(String status, Pageable pageable) {
                 .replaceAll("-+", "-");
     }
 
-    @Transactional
-    public Post updatePost(Long id, Post updatedPost) {
-        Post existing = postRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Post not found with id: " + id));
-        
+  
+@Transactional
+public Post updatePost(Long id, Post updatedPost) {
+
+    Post existing = postRepository.findById(id)
+        .orElseThrow(() ->
+            new RuntimeException("Post not found with id: " + id)
+        );
+
+    // Title change check BEFORE updating title
+    boolean titleChanged =
+        updatedPost.getPostTitle() != null &&
+        !updatedPost.getPostTitle().equals(existing.getPostTitle());
+
+    // Update blog content
+    if (updatedPost.getPostTitle() != null) {
         existing.setPostTitle(updatedPost.getPostTitle());
-        existing.setPostContent(updatedPost.getPostContent());
-        existing.setPostExcerpt(updatedPost.getPostExcerpt());
-        existing.setPostStatus(updatedPost.getPostStatus());
-        existing.setPostModified(LocalDateTime.now());
-        
-        // Update slug if title changed
-        if (updatedPost.getPostTitle() != null && !updatedPost.getPostTitle().equals(existing.getPostTitle())) {
-            String newSlug = generateSlug(updatedPost.getPostTitle());
-            existing.setPostName(newSlug);
-        }
-        
-        Post saved = postRepository.save(existing);
-        
-        if (updatedPost.getPostImage() != null && !updatedPost.getPostImage().isEmpty()) {
-            postMetaService.saveThumbnail(saved.getId(), updatedPost.getPostImage());
-            saved.setPostImage(updatedPost.getPostImage());
-        } else {
-            String existingImage = postMetaService.getThumbnail(saved.getId());
-            saved.setPostImage(existingImage);
-        }
-        
-        return saved;
     }
+
+    if (updatedPost.getPostContent() != null) {
+        existing.setPostContent(updatedPost.getPostContent());
+    }
+
+    if (updatedPost.getPostExcerpt() != null) {
+        existing.setPostExcerpt(updatedPost.getPostExcerpt());
+    }
+
+    if (updatedPost.getPostStatus() != null) {
+        existing.setPostStatus(updatedPost.getPostStatus());
+    }
+
+    // Update slug only if title changed
+    if (titleChanged) {
+        existing.setPostName(
+            generateSlug(updatedPost.getPostTitle())
+        );
+    }
+
+    // Update modification date
+    existing.setPostModified(LocalDateTime.now());
+
+    // Save updated post
+    Post saved = postRepository.save(existing);
+
+    // Update thumbnail if new image provided
+    if (updatedPost.getPostImage() != null &&
+        !updatedPost.getPostImage().isEmpty()) {
+
+        postMetaService.saveThumbnail(
+            saved.getId(),
+            updatedPost.getPostImage()
+        );
+
+        saved.setPostImage(updatedPost.getPostImage());
+
+    } else {
+        String existingImage =
+            postMetaService.getThumbnail(saved.getId());
+
+        saved.setPostImage(existingImage);
+    }
+
+    return saved;
+}
+
 
     public Optional<Post> getPostById(Long id) {
         Optional<Post> post = postRepository.findById(id);

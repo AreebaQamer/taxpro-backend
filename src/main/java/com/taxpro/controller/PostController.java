@@ -126,8 +126,15 @@ public ResponseEntity<?> createPost(@RequestBody Post post) {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String status) {
         
-        Pageable pageable = PageRequest.of(page, size, Sort.by("postDate").descending());
-        Page<Post> posts = postService.searchPosts(keyword, status, pageable);
+Pageable pageable = PageRequest.of(
+    page,
+    size,
+    Sort.by(
+        Sort.Order.desc("postModified"),
+        Sort.Order.desc("postDate")
+    )
+);        
+Page<Post> posts = postService.searchPosts(keyword, status, pageable);
         return ResponseEntity.ok(posts);
     }
 }

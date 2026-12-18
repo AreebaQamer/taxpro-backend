@@ -9,7 +9,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = {"http://localhost:3000", "https://sqamer.com", "https://www.sqamer.com"}, allowCredentials = "true")
+@CrossOrigin(origins = {"http://localhost:3000", "https://sqamer.com"}, allowCredentials = "true")
 public class UploadController {
 
     @PostMapping("/upload")

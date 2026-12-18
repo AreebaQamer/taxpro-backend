@@ -219,10 +219,10 @@ public void setPostImage(String postImage) {
     this.postImage = postImage;
 }
 @PrePersist
+@PrePersist
 private void generateGuid() {
-    if (this.guid == null || this.guid.isEmpty()) {
-        // Temporary value, will be updated after ID is generated
-        this.guid = "https://sqamer.com/?p=temp";
+    if (this.guid == null || this.guid.isBlank()) {
+        this.guid = "urn:uuid:" + UUID.randomUUID();
     }
 }
 }

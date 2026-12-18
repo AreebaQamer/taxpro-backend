@@ -14,7 +14,6 @@ public class CorsConfig implements WebMvcConfigurer {
                     "http://localhost:3000",
                     "http://localhost:5173",
                     "https://sqamer.com",
-                    "https://www.sqamer.com",
                     "https://taxpro-frontend.onrender.com"
                 )
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")

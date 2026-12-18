@@ -78,10 +78,6 @@ public Page<Post> getAllPosts(String status, Pageable pageable) {
             System.out.println("Generated post_name: " + slug);
         }
         
-        // ✅ Set GUID - CRITICAL
-        if (post.getGuid() == null || post.getGuid().isEmpty()) {
-            post.setGuid("https://sqamer.com/?p=temp");
-        }
         
         // ✅ Set all other NOT NULL columns with defaults
         if (post.getPostAuthor() == null) post.setPostAuthor(1L);
@@ -106,12 +102,7 @@ public Page<Post> getAllPosts(String status, Pageable pageable) {
         // ✅ Save the post
         Post saved = postRepository.save(post);
         System.out.println("✅ Post saved with ID: " + saved.getId());
-        
-        // ✅ Update GUID with correct ID (WordPress standard)
-        String correctGuid = "https://sqamer.com/?p=" + saved.getId();
-        saved.setGuid(correctGuid);
-        saved = postRepository.save(saved);
-        System.out.println("✅ GUID updated to: " + correctGuid);
+
         
         // Save thumbnail to postmeta
         if (imageData != null && !imageData.isEmpty()) {

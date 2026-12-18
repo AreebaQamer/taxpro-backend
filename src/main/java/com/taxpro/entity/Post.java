@@ -1,7 +1,7 @@
 
 
 package com.taxpro.entity;
-
+import java.util.UUID;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
@@ -218,7 +218,6 @@ public String getPostImage() {
 public void setPostImage(String postImage) {
     this.postImage = postImage;
 }
-@PrePersist
 @PrePersist
 private void generateGuid() {
     if (this.guid == null || this.guid.isBlank()) {

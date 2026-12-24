@@ -8,78 +8,45 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 
 @Service
 public class PostService {
 
     @Autowired
     private PostRepository postRepository;
-    
+
     @Autowired
     private PostMetaService postMetaService;
 
-@Transactional
-public Page<Post> getAllPosts(String status, Pageable pageable) {
-    System.out.println("=== getAllPosts CALLED ===");
-    System.out.println("Status filter: " + status);
-    
-    Page<Post> posts;
-    if (status != null && !status.isEmpty()) {
-        posts = postRepository.findByPostStatus(status, pageable);
-        System.out.println("Filtering by status: " + status);
-    } else {
-        // ✅ Get ALL posts explicitly with sorting
-        posts = postRepository.findAll(pageable);
-        System.out.println("Getting ALL posts (no filter)");
-    }
-    
-    System.out.println("Total posts in page: " + posts.getNumberOfElements());
-    System.out.println("Total elements in DB: " + posts.getTotalElements());
-    
-    // Debug: Print each post's status
-    posts.forEach(post -> {
-        System.out.println("  Post ID: " + post.getId() + 
-                           " | Title: " + post.getPostTitle() + 
-                           " | Status: " + post.getPostStatus() +
-                           " | Type: " + post.getPostType());
-    });
-    
-    posts.forEach(post -> {
-        String thumbnail = postMetaService.getThumbnail(post.getId());
-        if (thumbnail != null && !thumbnail.isEmpty()) {
-            post.setPostImage(thumbnail);
+    @Transactional
+    public Page<Post> getAllPosts(String status, Pageable pageable) {
+        Page<Post> posts;
+        if (status != null && !status.isEmpty()) {
+            posts = postRepository.findByPostStatus(status, pageable);
+        } else {
+            posts = postRepository.findAll(pageable);
         }
-    });
-
-    return posts;
-}
+        addThumbnails(posts);
+        return posts;
+    }
 
     @Transactional
     public Post createPost(Post post) {
-        System.out.println("=== CREATE POST WITH IMAGE ===");
-        System.out.println("Title: " + post.getPostTitle());
-        
         LocalDateTime now = LocalDateTime.now();
-        
-        // ✅ Set required fields for NOT NULL columns
+
         if (post.getPostDate() == null) post.setPostDate(now);
         if (post.getPostModified() == null) post.setPostModified(now);
-        
         if (post.getPostStatus() == null) post.setPostStatus("draft");
         if (post.getPostType() == null) post.setPostType("blog");
-        
-        // ✅ Generate post_name (slug) - CRITICAL
+
         if (post.getPostName() == null || post.getPostName().isEmpty()) {
-            String slug = generateSlug(post.getPostTitle());
-            post.setPostName(slug);
-            System.out.println("Generated post_name: " + slug);
+            post.setPostName(generateSlug(post.getPostTitle()));
         }
-        
-        
-        // ✅ Set all other NOT NULL columns with defaults
+
         if (post.getPostAuthor() == null) post.setPostAuthor(1L);
         if (post.getPostExcerpt() == null) post.setPostExcerpt("");
         if (post.getPostContent() == null) post.setPostContent("");
@@ -94,23 +61,16 @@ public Page<Post> getAllPosts(String status, Pageable pageable) {
         if (post.getPostMimeType() == null) post.setPostMimeType("");
         if (post.getPostPassword() == null) post.setPostPassword("");
         if (post.getPostParent() == null) post.setPostParent(0L);
-        
-        // Save image separately
+
         String imageData = post.getPostImage();
         post.setPostImage(null);
-        
-        // ✅ Save the post
-        Post saved = postRepository.save(post);
-        System.out.println("✅ Post saved with ID: " + saved.getId());
 
-        
-        // Save thumbnail to postmeta
+        Post saved = postRepository.save(post);
+
         if (imageData != null && !imageData.isEmpty()) {
             postMetaService.saveThumbnail(saved.getId(), imageData);
             saved.setPostImage(imageData);
-            System.out.println("✅ Image saved for post: " + saved.getId());
         }
-        
         return saved;
     }
 
@@ -123,78 +83,35 @@ public Page<Post> getAllPosts(String status, Pageable pageable) {
                 .replaceAll("-+", "-");
     }
 
-  
-@Transactional
-public Post updatePost(Long id, Post updatedPost) {
+    @Transactional
+    public Post updatePost(Long id, Post updatedPost) {
+        Post existing = postRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Post not found with id: " + id));
 
-    Post existing = postRepository.findById(id)
-        .orElseThrow(() ->
-            new RuntimeException("Post not found with id: " + id)
-        );
+        boolean titleChanged = updatedPost.getPostTitle() != null
+                && !updatedPost.getPostTitle().equals(existing.getPostTitle());
 
-    // Title change check BEFORE updating title
-    boolean titleChanged =
-        updatedPost.getPostTitle() != null &&
-        !updatedPost.getPostTitle().equals(existing.getPostTitle());
+        if (updatedPost.getPostTitle() != null) existing.setPostTitle(updatedPost.getPostTitle());
+        if (updatedPost.getPostContent() != null) existing.setPostContent(updatedPost.getPostContent());
+        if (updatedPost.getPostExcerpt() != null) existing.setPostExcerpt(updatedPost.getPostExcerpt());
+        if (updatedPost.getPostStatus() != null) existing.setPostStatus(updatedPost.getPostStatus());
+        if (titleChanged) existing.setPostName(generateSlug(updatedPost.getPostTitle()));
 
-    // Update blog content
-    if (updatedPost.getPostTitle() != null) {
-        existing.setPostTitle(updatedPost.getPostTitle());
+        existing.setPostModified(LocalDateTime.now());
+        Post saved = postRepository.save(existing);
+
+        if (updatedPost.getPostImage() != null && !updatedPost.getPostImage().isEmpty()) {
+            postMetaService.saveThumbnail(saved.getId(), updatedPost.getPostImage());
+            saved.setPostImage(updatedPost.getPostImage());
+        } else {
+            saved.setPostImage(postMetaService.getThumbnail(saved.getId()));
+        }
+        return saved;
     }
-
-    if (updatedPost.getPostContent() != null) {
-        existing.setPostContent(updatedPost.getPostContent());
-    }
-
-    if (updatedPost.getPostExcerpt() != null) {
-        existing.setPostExcerpt(updatedPost.getPostExcerpt());
-    }
-
-    if (updatedPost.getPostStatus() != null) {
-        existing.setPostStatus(updatedPost.getPostStatus());
-    }
-
-    // Update slug only if title changed
-    if (titleChanged) {
-        existing.setPostName(
-            generateSlug(updatedPost.getPostTitle())
-        );
-    }
-
-    // Update modification date
-    existing.setPostModified(LocalDateTime.now());
-
-    // Save updated post
-    Post saved = postRepository.save(existing);
-
-    // Update thumbnail if new image provided
-    if (updatedPost.getPostImage() != null &&
-        !updatedPost.getPostImage().isEmpty()) {
-
-        postMetaService.saveThumbnail(
-            saved.getId(),
-            updatedPost.getPostImage()
-        );
-
-        saved.setPostImage(updatedPost.getPostImage());
-
-    } else {
-        String existingImage =
-            postMetaService.getThumbnail(saved.getId());
-
-        saved.setPostImage(existingImage);
-    }
-
-    return saved;
-}
-
 
     public Optional<Post> getPostById(Long id) {
         Optional<Post> post = postRepository.findById(id);
-        post.ifPresent(p -> {
-            String thumbnail = postMetaService.getThumbnail(p.getId());
-            p.setPostImage(thumbnail);
-        });
+        post.ifPresent(p -> p.setPostImage(postMetaService.getThumbnail(p.getId())));
         return post;
     }
 
@@ -209,55 +126,33 @@ public Post updatePost(Long id, Post updatedPost) {
 
     @Transactional
     public Post publishPost(Long id) {
-        Post post = postRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Post not found with id: " + id));
-        post.setPostStatus("publish");
-        post.setPostModified(LocalDateTime.now());
-        Post saved = postRepository.save(post);
-        
-        String thumbnail = postMetaService.getThumbnail(saved.getId());
-        saved.setPostImage(thumbnail);
-        
-        return saved;
+        return changeStatus(id, "publish");
     }
 
     @Transactional
     public Post moveToDraft(Long id) {
+        return changeStatus(id, "draft");
+    }
+
+    private Post changeStatus(Long id, String status) {
         Post post = postRepository.findById(id)
-            .orElseThrow(() -> new RuntimeException("Post not found with id: " + id));
-        post.setPostStatus("draft");
+                .orElseThrow(() -> new RuntimeException("Post not found with id: " + id));
+        post.setPostStatus(status);
         post.setPostModified(LocalDateTime.now());
         Post saved = postRepository.save(post);
-        
-        String thumbnail = postMetaService.getThumbnail(saved.getId());
-        saved.setPostImage(thumbnail);
-        
+        saved.setPostImage(postMetaService.getThumbnail(saved.getId()));
         return saved;
     }
 
     public Page<Post> getPublishedPosts(Pageable pageable) {
         Page<Post> posts = postRepository.findByPostStatus("publish", pageable);
-        
-        posts.forEach(post -> {
-            String thumbnail = postMetaService.getThumbnail(post.getId());
-            if (thumbnail != null && !thumbnail.isEmpty()) {
-                post.setPostImage(thumbnail);
-            }
-        });
-        
+        addThumbnails(posts);
         return posts;
     }
 
     public Page<Post> getPublishedPostsByType(Pageable pageable, String postType) {
         Page<Post> posts = postRepository.findByPostStatusAndPostType("publish", postType, pageable);
-        
-        posts.forEach(post -> {
-            String thumbnail = postMetaService.getThumbnail(post.getId());
-            if (thumbnail != null && !thumbnail.isEmpty()) {
-                post.setPostImage(thumbnail);
-            }
-        });
-        
+        addThumbnails(posts);
         return posts;
     }
 
@@ -280,14 +175,20 @@ public Post updatePost(Long id, Post updatedPost) {
         } else {
             posts = postRepository.searchByKeyword(keyword, pageable);
         }
-        
-        posts.forEach(post -> {
-            String thumbnail = postMetaService.getThumbnail(post.getId());
-            if (thumbnail != null && !thumbnail.isEmpty()) {
-                post.setPostImage(thumbnail);
-            }
-        });
-        
+        addThumbnails(posts);
         return posts;
+    }
+
+    // Saari images ek hi query mein
+    private void addThumbnails(Page<Post> posts) {
+        if (posts.isEmpty()) return;
+        List<Long> ids = posts.map(Post::getId).getContent();
+        Map<Long, String> images = new HashMap<>();
+        for (Object[] row : postRepository.findThumbnails(ids)) {
+            if (row[1] != null) {
+                images.put(((Number) row[0]).longValue(), row[1].toString());
+            }
+        }
+        posts.forEach(p -> p.setPostImage(images.get(p.getId())));
     }
 }
